@@ -3,7 +3,7 @@
   import { slide } from 'svelte/transition';
   import { page } from '$app/stores';
   import { i18n } from '$lib/i18n/i18n.svelte';
-  import { Plus, X, Check, Circle, Trash2, Calendar, AlertCircle, Tag, GripHorizontal, FileText, ChevronDown, ChevronUp, RefreshCw } from 'lucide-svelte';
+  import { Plus, X, Check, Circle, Trash2, Pencil, Calendar, AlertCircle, Tag, GripHorizontal, FileText, ChevronDown, ChevronUp, RefreshCw } from 'lucide-svelte';
   import WidgetCard from '$lib/components/WidgetCard.svelte';
   import SettingsDialog from '$lib/components/SettingsDialog.svelte';
   import CustomDropdown from '$lib/components/CustomDropdown.svelte';
@@ -52,6 +52,7 @@
   let saveTimeout: ReturnType<typeof setTimeout>;
 
   let showAddForm = $state(false);
+  let editingId = $state<string | null>(null);
   let newTitle = $state("");
   let newDueDate = $state(getTodayString());
   let newDueTime = $state('');
@@ -436,6 +437,13 @@
       tags: currentTags
     }];
 
+    resetForm();
+    showAddForm = false;
+
+    saveTodos();
+  }
+
+  function resetForm() {
     newTitle = "";
     newDueDate = getTodayString();
     newDueTime = "";
@@ -443,8 +451,66 @@
     newNotes = "";
     newTags = [];
     tagInput = "";
-    showAddForm = false;
+  }
 
+  function openAddForm() {
+    editingId = null;
+    resetForm();
+    showAddForm = true;
+  }
+
+  function openEditForm(todo: Todo) {
+    editingId = todo.id;
+    const [date, time] = todo.dueDate ? todo.dueDate.split('T') : [];
+    newTitle = todo.title;
+    newDueDate = date ?? '';
+    newDueTime = time && !time.startsWith('00:00:00') ? time.slice(0, 5) : '';
+    newPriority = todo.priority;
+    newNotes = todo.notes;
+    newTags = [...todo.tags];
+    tagInput = "";
+    showAddForm = true;
+  }
+
+  function saveForm() {
+    if (editingId) updateTodo(editingId);
+    else addTodo();
+  }
+
+  function updateTodo(todoId: string) {
+    if (!newTitle.trim()) return;
+
+    const tags = [...newTags];
+    const pending = tagInput.trim().replace(/^#/, '');
+    if (pending && !tags.includes(pending)) tags.push(pending);
+
+    todos = todos.map(t => t.id === todoId ? {
+      ...t,
+      title: newTitle.trim(),
+      dueDate: (newDueDate && newDueTime) ? `${newDueDate}T${newDueTime}` : (newDueDate || null),
+      priority: newPriority,
+      notes: newNotes.trim(),
+      tags
+    } : t);
+
+    editingId = null;
+    showAddForm = false;
+    saveTodos();
+  }
+
+  function deleteEditingTodo() {
+    if (!editingId) return;
+    deleteTodo(editingId);
+    editingId = null;
+    showAddForm = false;
+  }
+
+  function moveToToday(todoId: string) {
+    todos = todos.map(t => {
+      if (t.id !== todoId || !t.dueDate) return t;
+      const time = t.dueDate.split('T')[1];
+      return { ...t, dueDate: time ? `${getTodayString()}T${time}` : getTodayString() };
+    });
     saveTodos();
   }
 
@@ -568,7 +634,7 @@
       <RefreshCw size={10} strokeWidth={2.5} class={isFetchingApple || isFetchingMs ? 'animate-spin' : ''} />
     </button>
   {/if}
-  <button onclick={() => showAddForm = true} class="h-5 w-5 flex items-center justify-center rounded text-neutral-500 hover:text-white hover:bg-black/40 transition-colors">
+  <button onclick={openAddForm} class="h-5 w-5 flex items-center justify-center rounded text-neutral-500 hover:text-white hover:bg-black/40 transition-colors">
     <Plus size={12} strokeWidth={2.5} />
   </button>
 {/snippet}
@@ -576,7 +642,7 @@
 <WidgetCard title={i18n.currentLang === 'de' ? 'Aufgaben' : 'Tasks'} headerActions={headerButtons} bind:showSettings={showSettings} isConfigured={true}>
   <div class="flex h-full w-full flex-col relative">
 
-      <SettingsDialog title={i18n.currentLang === 'de' ? 'Neue Aufgabe' : 'New Task'} bind:show={showAddForm} onSave={addTodo}>
+      <SettingsDialog title={editingId ? (i18n.currentLang === 'de' ? 'Aufgabe bearbeiten' : 'Edit Task') : (i18n.currentLang === 'de' ? 'Neue Aufgabe' : 'New Task')} bind:show={showAddForm} onSave={saveForm}>
         <div class="flex flex-col gap-4">
           <div class="flex flex-col gap-1.5">
             <label class="text-[10px] uppercase font-black tracking-widest text-neutral-500">{i18n.currentLang === 'de' ? 'Titel' : 'Title'}</label>
@@ -585,7 +651,7 @@
               bind:value={newTitle}
               placeholder={i18n.currentLang === 'de' ? 'Was gibt es zu tun?' : 'What needs to be done?'}
               class="w-full bg-black/40 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white placeholder-neutral-500 focus:outline-none focus:border-blue-500/50 transition-colors font-medium"
-              onkeydown={(e) => e.key === 'Enter' && addTodo()}
+              onkeydown={(e) => e.key === 'Enter' && saveForm()}
               autocomplete="off"
             />
           </div>
@@ -634,11 +700,19 @@
             <label class="text-[10px] uppercase font-black tracking-widest text-neutral-500 flex items-center gap-1.5"><FileText size={12}/> {i18n.currentLang === 'de' ? 'Notizen' : 'Notes'}</label>
             <textarea bind:value={newNotes} rows="3" class="w-full bg-black/40 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-blue-500/50 resize-none"></textarea>
           </div>
+
+          {#if editingId}
+            <button onclick={deleteEditingTodo} class="ds-btn ds-btn-danger self-start">
+              <Trash2 size={14} />
+              {i18n.currentLang === 'de' ? 'Aufgabe löschen' : 'Delete task'}
+            </button>
+          {/if}
         </div>
       </SettingsDialog>
 
       <div class="flex flex-col gap-2">
-        {#snippet todoItem(todo: Todo)}
+        {#snippet todoItem(todo: Todo, overdue = false)}
+          {@const isLocal = !todo.isAppleReminder && !todo.isMicrosoftReminder}
           <div
             class="group flex flex-col bg-white/5 hover:bg-white/10 border border-white/5 hover:border-white/10 rounded-xl transition-all relative {todo.completed ? 'opacity-50' : ''} {todo.notes ? 'cursor-pointer' : ''}"
             onclick={() => { if (todo.notes) toggleExpand(todo.id); }}
@@ -646,7 +720,7 @@
             tabindex="0"
             onkeydown={(e) => { if (e.key === 'Enter' && todo.notes) toggleExpand(todo.id); }}
           >
-            <div class="relative flex items-start gap-3 p-3 pr-10">
+            <div class="flex items-start gap-3 p-3">
               <button onclick={(e) => { e.stopPropagation(); !todo.isAppleReminder && toggleTodo(todo.id, todo.isMicrosoftReminder, todo.listId); }} class="shrink-0 mt-0.5 text-neutral-400 {todo.isAppleReminder ? 'opacity-30 cursor-not-allowed' : 'hover:text-white'} transition-colors">
                 {#if todo.completed}
                   <Check size={18} class="text-blue-400" />
@@ -675,6 +749,15 @@
                           {i18n.formatTime(new Date(todo.dueDate))}
                         {/if}
                       </span>
+                      {#if overdue && isLocal}
+                        <button
+                          onclick={(e) => { e.stopPropagation(); moveToToday(todo.id); }}
+                          onkeydown={(e) => e.stopPropagation()}
+                          class="rounded-sm px-1.5 py-px font-semibold text-accent hover:bg-accent-soft transition-colors"
+                        >
+                          {i18n.currentLang === 'de' ? 'Heute fällig' : 'Due today'}
+                        </button>
+                      {/if}
                     {/if}
 
                     {#if todo.list}
@@ -692,18 +775,25 @@
                 {/if}
               </div>
 
-              <div class="absolute right-3 top-1/2 -translate-y-1/2 flex items-center justify-center pointer-events-none">
-                {#if todo.notes}
-                  <div class="text-neutral-500 { !todo.isAppleReminder ? 'group-hover:opacity-0 transition-opacity' : '' }">
-                    {#if expandedTodos[todo.id]}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}
-                  </div>
-                {/if}
-                {#if !todo.isAppleReminder}
-                  <button onclick={(e) => { e.stopPropagation(); deleteTodo(todo.id); }} class="absolute right-0 opacity-0 group-hover:opacity-100 p-1.5 text-neutral-500 hover:text-red-400 hover:bg-red-400/10 rounded transition-all pointer-events-auto">
-                    <Trash2 size={14} />
-                  </button>
-                {/if}
-              </div>
+              {#if isLocal || todo.notes}
+                <div class="shrink-0 flex items-center gap-0.5 self-center -my-1 -mr-1">
+                  {#if isLocal}
+                    <button
+                      onclick={(e) => { e.stopPropagation(); openEditForm(todo); }}
+                      onkeydown={(e) => e.stopPropagation()}
+                      aria-label={i18n.currentLang === 'de' ? 'Bearbeiten' : 'Edit'}
+                      class="ds-icon-btn h-7 w-7 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                  {/if}
+                  {#if todo.notes}
+                    <div class="flex h-7 w-5 items-center justify-center text-muted">
+                      {#if expandedTodos[todo.id]}<ChevronUp size={16} />{:else}<ChevronDown size={16} />{/if}
+                    </div>
+                  {/if}
+                </div>
+              {/if}
             </div>
 
             {#if expandedTodos[todo.id] && todo.notes}
@@ -717,7 +807,7 @@
         {#if overdueTodos.length > 0}
           <div class="text-[10px] font-bold text-red-500/80 uppercase tracking-widest px-1 mt-1 mb-0.5">{i18n.currentLang === 'de' ? 'Überfällig' : 'Overdue'}</div>
           {#each overdueTodos as todo (todo.id)}
-            {@render todoItem(todo)}
+            {@render todoItem(todo, true)}
           {/each}
         {/if}
 

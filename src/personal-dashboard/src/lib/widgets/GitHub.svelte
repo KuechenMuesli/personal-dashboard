@@ -48,6 +48,7 @@
     state: 'OPEN' | 'CLOSED' | 'MERGED';
     comments: number;
     lastCommentAt: string | null;
+    updatedAt: string | null;
   }
 
   interface Issue {
@@ -356,21 +357,36 @@
     return detail ? `${headline} (${detail})` : headline;
   }
 
-  /** Juengster Kommentar am Issue selbst oder an einem verknuepften PR. Ohne
-      jeden Kommentar bleibt die letzte Aenderung als Ersatzwert. */
-  function lastDiscussionAt(issue: Issue): number {
-    const stamps = [issue.lastCommentAt, ...issue.linkedPrs.map((pr) => pr.lastCommentAt)]
+  function latest(stamps: (string | null | undefined)[]): number | null {
+    const values = stamps
       .filter((stamp): stamp is string => !!stamp)
       .map((stamp) => new Date(stamp).getTime())
       .filter((value) => !isNaN(value));
+    return values.length ? Math.max(...values) : null;
+  }
 
-    return stamps.length ? Math.max(...stamps) : new Date(issue.updatedAt).getTime();
+  /** Juengster Kommentar am Issue selbst oder an einem verknuepften PR. Ohne
+      jeden Kommentar bleibt die letzte Aenderung als Ersatzwert. */
+  function lastDiscussionAt(issue: Issue): number {
+    return (
+      latest([issue.lastCommentAt, ...issue.linkedPrs.map((pr) => pr.lastCommentAt)]) ??
+      new Date(issue.updatedAt).getTime()
+    );
+  }
+
+  function lastActivityAt(issue: Issue): number {
+    return latest([issue.updatedAt, ...issue.linkedPrs.map((pr) => pr.updatedAt)]) ?? 0;
+  }
+
+  function messageCount(issue: Issue): number {
+    return issue.linkedPrs.reduce((sum, pr) => sum + pr.comments, issue.comments);
   }
 
   function sortValue(issue: Issue): number {
-    if (sortKey === 'comments') return issue.comments;
+    if (sortKey === 'comments') return messageCount(issue);
     if (sortKey === 'discussion') return lastDiscussionAt(issue);
-    return new Date(sortKey === 'created' ? issue.createdAt : issue.updatedAt).getTime();
+    if (sortKey === 'created') return new Date(issue.createdAt).getTime();
+    return lastActivityAt(issue);
   }
 
   // Die Reihenfolge steht erst nach der GraphQL-Abfrage fest -- als $derived
@@ -474,7 +490,9 @@
     // `comments(last: 1)` liefert beides in einem Rutsch: die Gesamtzahl und den
     // Zeitpunkt des juengsten Kommentars -- ohne die Kommentare selbst zu laden.
     const commentFields = 'comments(last: 1) { totalCount nodes { createdAt } }';
-    const fields = `number url title state ${commentFields}`;
+    const fields =
+      `number url title state updatedAt ${commentFields} ` +
+      `reviewThreads(last: 30) { nodes { ${commentFields} } }`;
     const selection = targets.slice(0, LINKED_PR_LOOKUP_MAX).map((issue, index) => {
       const [owner, name] = issue.repo.split('/');
       return (
@@ -512,13 +530,22 @@
           const pr = node?.subject ?? node?.source;
           if (!pr?.url || typeof pr.number !== 'number') continue;
           if (!found.has(pr.url)) {
+            const threads: any[] = pr.reviewThreads?.nodes || [];
+            const newest = latest([
+              pr.comments?.nodes?.[0]?.createdAt,
+              ...threads.map((thread) => thread?.comments?.nodes?.[0]?.createdAt)
+            ]);
             found.set(pr.url, {
               number: pr.number,
               url: pr.url,
               title: pr.title || '',
               state: pr.state || 'OPEN',
-              comments: pr.comments?.totalCount ?? 0,
-              lastCommentAt: pr.comments?.nodes?.[0]?.createdAt ?? null
+              comments: threads.reduce(
+                (sum, thread) => sum + (thread?.comments?.totalCount ?? 0),
+                pr.comments?.totalCount ?? 0
+              ),
+              lastCommentAt: newest === null ? null : new Date(newest).toISOString(),
+              updatedAt: pr.updatedAt ?? null
             });
           }
         }
@@ -661,7 +688,7 @@
           <div class="ds-caption flex items-center gap-1.5 truncate pl-[18px] text-[10px]">
             <span class="truncate">{issue.repo}</span>
             <span aria-hidden="true">·</span>
-            <span class="shrink-0">{relativeTime(issue.updatedAt)}</span>
+            <span class="shrink-0">{relativeTime(new Date(lastActivityAt(issue)).toISOString())}</span>
           </div>
 
           {#if !isCompact && issue.labels.length}
@@ -681,10 +708,10 @@
 
           {#if !isCompact}
             <div class="flex items-center gap-2 pl-[18px] text-[10px] text-muted">
-              {#if issue.comments}
+              {#if messageCount(issue)}
                 <span class="flex items-center gap-0.5" title={i18n.t.w.github.comments}>
                   <MessageSquare size={10} />
-                  <span class="ds-numeric">{issue.comments}</span>
+                  <span class="ds-numeric">{messageCount(issue)}</span>
                 </span>
               {/if}
               {#if issue.milestone}

@@ -132,7 +132,7 @@ Die Verknuepfung Issue<->PR kennt die REST-Suche nicht; sie steht nur als Timeli
 in der GraphQL-API (`CONNECTED_EVENT`/`CROSS_REFERENCED_EVENT`). Das Widget holt sie in
 **einer** gebuendelten Anfrage per Alias nach dem Laden -- zusammen mit `comments(last: 1)`,
 das Kommentarzahl und Zeitpunkt des juengsten Kommentars liefert, ohne die Kommentare selbst
-zu laden. Achtung: das zaehlt nur die Konversation, keine Review-Kommentare am Code. Scheitert sie, fehlen nur die
+zu laden. `comments` zaehlt nur die Konversation -- Review-Kommentare am Code kommen ueber `reviewThreads(last: 30)` dazu. Anzahl und Sortierung eines Issues rechnen die verknuepften PRs mit ein (`messageCount`, `lastActivityAt`), weil ein Review das `updated_at` des Issues nicht bewegt. Scheitert sie, fehlen nur die
 PR-Chips — eine Zusatzinformation darf die Liste nie blockieren.
 
 Zwei weitere Dinge, die zusammen eine Endlosschleife ergaben:

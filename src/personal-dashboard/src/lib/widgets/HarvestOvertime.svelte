@@ -173,7 +173,15 @@
       }
     }, REFRESH_MS);
 
-    return () => clearInterval(timer);
+    const onExternalUpdate = () => {
+      if (isConfigured && syncKey) refreshNow();
+    };
+    window.addEventListener('harvest-entries-updated', onExternalUpdate);
+
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('harvest-entries-updated', onExternalUpdate);
+    };
   });
 
   function loadLocalState() {

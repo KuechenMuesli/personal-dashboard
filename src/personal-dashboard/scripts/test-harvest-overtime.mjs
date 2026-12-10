@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {
+	calculateDailyBreaks,
 	calculateOvertime,
 	createDefaultSettings,
 	detectCompTimeCandidates,
@@ -195,6 +196,30 @@ test('Unlogged workdays are flagged while weekends, holidays, and absences are n
 	assert.equal(byDate.get('2026-01-11')?.isUnloggedWorkday, false);
 	assert.equal(res.summary.unloggedWorkdays, 2);
 	assert.equal(res.weeks[0].unloggedWorkdays, 2);
+});
+
+test('Daily break calculation sums gaps between bookings and merges overlaps', () => {
+	// 09:00-12:40 and 13:20-17:40 -> 40 min break
+	const res1 = calculateDailyBreaks([
+		{ id: 1, started_time: '13:20', ended_time: '17:40', hours: 4.33 },
+		{ id: 2, started_time: '09:00', ended_time: '12:40', hours: 3.67 }
+	]);
+	assert.equal(res1.hasTimestamps, true);
+	assert.equal(res1.breakMinutes, 40);
+
+	// Overlapping 09:00-12:00 + 11:30-12:30, then 13:00-15:00, then running from 15:15 -> 30 + 15 = 45 min break
+	const res2 = calculateDailyBreaks([
+		{ id: 1, started_time: '09:00', ended_time: '12:00', hours: 3 },
+		{ id: 2, started_time: '11:30', ended_time: '12:30', hours: 1 },
+		{ id: 3, started_time: '13:00', ended_time: '15:00', hours: 2 },
+		{ id: 4, started_time: '15:15', is_running: true, hours: 0.25 }
+	]);
+	assert.equal(res2.breakMinutes, 45);
+
+	// Duration-only entries without timestamps -> hasTimestamps false
+	const res3 = calculateDailyBreaks([{ id: 1, hours: 4 }]);
+	assert.equal(res3.hasTimestamps, false);
+	assert.equal(res3.breakMinutes, 0);
 });
 
 test('Proxy target allows api.harvestapp.com with credentials', () => {

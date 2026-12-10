@@ -87,6 +87,8 @@ export interface HarvestUserProfile {
 export interface HarvestCompanyProfile {
 	name?: string;
 	weekly_capacity?: number;
+	wants_timestamp_timers?: boolean;
+	clock?: '12h' | '24h';
 }
 
 export interface HarvestRawTimeEntry {
@@ -95,9 +97,11 @@ export interface HarvestRawTimeEntry {
 	hours?: number;
 	started_time?: string | null;
 	ended_time?: string | null;
+	timer_started_at?: string | null;
 	is_running?: boolean;
 	billable?: boolean;
 	notes?: string | null;
+	client?: { id?: number | string; name?: string } | null;
 	project?: { id?: number | string; name?: string; code?: string } | null;
 	task?: { id?: number | string; name?: string } | null;
 }
@@ -994,6 +998,77 @@ export function detectCompTimeCandidates(tasks: CatalogItem[]): CatalogItem[] {
 			t.rule === 'default' &&
 			COMP_TIME_KEYWORDS.some((kw) => t.name.toLowerCase().includes(kw))
 	);
+}
+
+export interface DailyBreakSummary {
+	breakMinutes: number;
+	firstStartMinutes: number | null;
+	lastEndMinutes: number | null;
+	hasTimestamps: boolean;
+}
+
+/**
+ * Berechnet Pausen zwischen gebuchten Zeitbloecken eines Tages (ab erstem Arbeitsbeginn).
+ * Ueberlappende Buchungen werden zuerst verschmolzen; Freizeit nach der letzten Buchung
+ * (Feierabend) zaehlt ausdruecklich nicht als Pause.
+ */
+export function calculateDailyBreaks(entries: HarvestRawTimeEntry[]): DailyBreakSummary {
+	const intervals: Array<{ start: number; end: number }> = [];
+
+	for (const entry of entries) {
+		const start = parseClockMinutes(entry.started_time);
+		if (start === null) continue;
+
+		let end: number | null = null;
+		if (entry.is_running) {
+			const dur = Math.max(0, Math.round(Number(entry.hours ?? 0) * 60));
+			end = start + dur;
+		} else {
+			const parsedEnd = parseClockMinutes(entry.ended_time);
+			if (parsedEnd !== null) {
+				end = parsedEnd < start ? parsedEnd + 24 * 60 : parsedEnd;
+			} else {
+				const dur = Math.max(0, Math.round(Number(entry.hours ?? 0) * 60));
+				end = start + dur;
+			}
+		}
+
+		intervals.push({ start, end: Math.max(start, end) });
+	}
+
+	if (intervals.length === 0) {
+		return {
+			breakMinutes: 0,
+			firstStartMinutes: null,
+			lastEndMinutes: null,
+			hasTimestamps: false
+		};
+	}
+
+	intervals.sort((a, b) => a.start - b.start || a.end - b.end);
+
+	const merged: Array<{ start: number; end: number }> = [{ ...intervals[0] }];
+	for (let i = 1; i < intervals.length; i++) {
+		const prev = merged[merged.length - 1];
+		const cur = intervals[i];
+		if (cur.start <= prev.end) {
+			prev.end = Math.max(prev.end, cur.end);
+		} else {
+			merged.push({ ...cur });
+		}
+	}
+
+	let breakMinutes = 0;
+	for (let i = 1; i < merged.length; i++) {
+		breakMinutes += Math.max(0, merged[i].start - merged[i - 1].end);
+	}
+
+	return {
+		breakMinutes,
+		firstStartMinutes: merged[0].start,
+		lastEndMinutes: merged[merged.length - 1].end,
+		hasTimestamps: true
+	};
 }
 
 export function formatMinutes(

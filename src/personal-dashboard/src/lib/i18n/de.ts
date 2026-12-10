@@ -175,7 +175,8 @@ legal: {
     todo: 'Todos & Tasks',
     clipboardSync: 'Zwischenablage',
     github: 'GitHub Issues',
-    harvest: 'Harvest Überstunden'
+    harvest: 'Harvest Überstunden',
+    harvestTracking: 'Harvest Tracking'
   },
 
   // Theme names
@@ -434,6 +435,42 @@ common: {
       errorForbidden: 'Zugriff von Harvest verweigert (403).',
       errorRate: 'Harvest Rate-Limit erreicht (429). Bitte kurz warten.',
       errorGeneric: 'Harvest-Daten konnten nicht geladen werden.'
+    },
+    harvestTracking: {
+      title: 'Harvest Tracking',
+      shortTitle: 'Tracking',
+      settings: 'Harvest Tracking Einstellungen',
+      reuseCredentials: 'Zugangsdaten aus bestehendem Harvest-Widget übernehmen',
+      reusedNotice: 'Zugangsdaten übernommen. Zum Speichern unten bestätigen.',
+      project: 'Projekt',
+      selectProject: 'Projekt wählen...',
+      task: 'Aufgabe',
+      selectTask: 'Aufgabe wählen...',
+      notesPlaceholder: 'Woran arbeitest du? (optional)',
+      notesRunningPlaceholder: 'Beschreibung zum laufenden Timer...',
+      start: 'Start',
+      logEntry: 'Buchen',
+      stop: 'Stopp',
+      startTime: 'Start',
+      endTime: 'Ende',
+      timeRangeTo: 'bis',
+      tabTrack: 'Tracken',
+      tabEntries: 'Heute',
+      bookedToday: 'Gebucht',
+      breaksToday: 'Pause',
+      deleteConfirmTitle: 'Zeiteintrag löschen?',
+      deleteConfirmDesc: '„{name}“ ({duration}) wird dauerhaft aus Harvest gelöscht.',
+      resume: 'Fortsetzen',
+      deleteEntry: 'Eintrag löschen',
+      noTimerRunning: 'Kein Timer aktiv',
+      runningLabel: 'Läuft',
+      savingChanges: 'Speichert…',
+      savedChanges: 'Gespeichert',
+      todayEntries: 'Heute',
+      noEntriesToday: 'Heute noch keine Einträge.',
+      noProjects: 'Keine aktiven Harvest-Projekte zugewiesen.',
+      newTimer: 'Neuer Timer',
+      actionFailed: 'Harvest-Aktion fehlgeschlagen.'
     },
     parcel: {
       deliveries: 'Lieferungen',

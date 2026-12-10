@@ -209,3 +209,5 @@ async function handleProxy(request: Request, url: URL, fetchFn: typeof fetch) {
 
 export const GET: RequestHandler = async ({ request, url, fetch }) => handleProxy(request, url, fetch);
 export const POST: RequestHandler = async ({ request, url, fetch }) => handleProxy(request, url, fetch);
+export const PATCH: RequestHandler = async ({ request, url, fetch }) => handleProxy(request, url, fetch);
+export const DELETE: RequestHandler = async ({ request, url, fetch }) => handleProxy(request, url, fetch);

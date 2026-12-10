@@ -173,7 +173,8 @@ legal: {
     todo: 'To-Do List',
     clipboardSync: 'Clipboard Sync',
     github: 'GitHub Issues',
-    harvest: 'Harvest Overtime'
+    harvest: 'Harvest Overtime',
+    harvestTracking: 'Harvest Tracking'
   },
 
   // Theme names
@@ -431,6 +432,42 @@ common: {
       errorForbidden: 'Access denied by Harvest (403).',
       errorRate: 'Harvest rate limit reached (429). Try again shortly.',
       errorGeneric: 'Could not load Harvest data.'
+    },
+    harvestTracking: {
+      title: 'Harvest Tracking',
+      shortTitle: 'Tracking',
+      settings: 'Harvest Tracking Settings',
+      reuseCredentials: 'Copy credentials from existing Harvest widget',
+      reusedNotice: 'Credentials copied. Click Save to apply.',
+      project: 'Project',
+      selectProject: 'Select project...',
+      task: 'Task',
+      selectTask: 'Select task...',
+      notesPlaceholder: 'What are you working on? (optional)',
+      notesRunningPlaceholder: 'Add description to running timer...',
+      start: 'Start',
+      logEntry: 'Log',
+      stop: 'Stop',
+      startTime: 'Start',
+      endTime: 'End',
+      timeRangeTo: 'to',
+      tabTrack: 'Track',
+      tabEntries: 'Today',
+      bookedToday: 'Booked',
+      breaksToday: 'Breaks',
+      deleteConfirmTitle: 'Delete time entry?',
+      deleteConfirmDesc: 'This will permanently delete "{name}" ({duration}) from Harvest.',
+      resume: 'Resume',
+      deleteEntry: 'Delete entry',
+      noTimerRunning: 'No timer running',
+      runningLabel: 'Running',
+      savingChanges: 'Saving...',
+      savedChanges: 'Saved',
+      todayEntries: 'Today',
+      noEntriesToday: 'No entries logged today.',
+      noProjects: 'No active Harvest projects assigned.',
+      newTimer: 'New timer',
+      actionFailed: 'Harvest action failed.'
     },
     parcel: {
       deliveries: 'Deliveries',

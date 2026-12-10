@@ -539,7 +539,7 @@ The current date and time is: ${new Date().toISOString()}.
       {#if authMode === 'aistudio'}
         <div class="space-y-1">
           <label class="text-[10px] uppercase font-black text-neutral-500 tracking-widest">{i18n.t.w.assistant.apiKeyTitle}</label>
-          <input type="password" bind:value={apiKey} class="w-full rounded-lg border border-black/40 bg-neutral-900 p-2.5 text-sm text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50" placeholder={i18n.t.w.assistant.apiKeyPlaceholder} />
+          <input type="password" autocomplete="new-password" bind:value={apiKey} class="w-full rounded-lg border border-black/40 bg-neutral-900 p-2.5 text-sm text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50" placeholder={i18n.t.w.assistant.apiKeyPlaceholder} />
           <p class="text-xs text-neutral-500 mt-2">{i18n.t.w.assistant.apiKeyHelp}<a href="https://aistudio.google.com/" target="_blank" class="text-blue-400 hover:text-blue-300 underline">Google AI Studio</a>.</p>
         </div>
       {:else}

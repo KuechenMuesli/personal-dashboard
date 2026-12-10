@@ -13,7 +13,8 @@
 		"lint": "prettier --check .",
 		"format": "prettier --write .",
 		"icons:generate": "node scripts/generate-lucide-icons.mjs",
-		"test:markdown": "node scripts/test-markdown.mjs"
+		"test:markdown": "node scripts/test-markdown.mjs",
+		"test:harvest": "node scripts/test-harvest-overtime.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-auto": "^7.0.1",

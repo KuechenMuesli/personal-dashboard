@@ -41,7 +41,13 @@ function cacheStore(key: string, entry: CacheEntry) {
 	}
 }
 
-const CREDENTIAL_HEADERS = ['authorization', 'api-key', 'x-api-key', 'access-token'];
+const CREDENTIAL_HEADERS = [
+	'authorization',
+	'api-key',
+	'x-api-key',
+	'access-token',
+	'harvest-account-id'
+];
 const SAFE_HEADERS = ['content-type', 'user-agent', 'accept', 'accept-language'];
 
 function buildHeaders(request: Request, forwardCredentials: boolean): Headers {
@@ -50,6 +56,11 @@ function buildHeaders(request: Request, forwardCredentials: boolean): Headers {
 	for (const name of SAFE_HEADERS) {
 		const value = request.headers.get(name);
 		if (value) headers.set(name, value);
+	}
+
+	// Manche APIs (z. B. Harvest) lehnen Anfragen ohne User-Agent ab.
+	if (!headers.has('user-agent')) {
+		headers.set('user-agent', 'PersonalDashboard/1.0');
 	}
 
 	if (forwardCredentials) {

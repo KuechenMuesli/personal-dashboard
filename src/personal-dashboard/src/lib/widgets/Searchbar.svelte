@@ -807,10 +807,17 @@
 
 				<input
 						bind:this={searchInput}
-						type="text"
+						type="search"
+						name="dashboard-search"
+						autocomplete="off"
+						autocorrect="off"
+						autocapitalize="off"
+						spellcheck={false}
+						data-lpignore="true"
+						data-1p-ignore="true"
 						bind:value={query}
 						placeholder="Search, Calculate or Convert..."
-						class="min-w-0 flex-1 border-none bg-transparent px-2 text-[13px] text-white outline-none placeholder:text-neutral-500 focus:ring-0"
+						class="min-w-0 flex-1 border-none bg-transparent px-2 text-[13px] text-white outline-none placeholder:text-neutral-500 focus:ring-0 [&::-webkit-search-cancel-button]:hidden"
 						onkeydown={handleKeydown}
 						onfocus={() => isFocused = true}
 						onblur={() => setTimeout(() => isFocused = false, 150)}

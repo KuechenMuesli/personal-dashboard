@@ -340,6 +340,7 @@
 			<input
 					id="api-key-input"
 					type="password"
+					autocomplete="new-password"
 					bind:value={apiKey}
 					placeholder="sk_..."
 					class="w-full rounded-lg bg-black/30 p-2.5 text-sm text-white outline-none focus:ring-1 focus:ring-widget-accent/50"

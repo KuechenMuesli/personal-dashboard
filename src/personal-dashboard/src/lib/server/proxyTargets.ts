@@ -15,11 +15,11 @@ export interface TargetDecision {
 }
 
 export class TargetRejected extends Error {
-	constructor(
-		readonly status: number,
-		message: string
-	) {
+	readonly status: number;
+
+	constructor(status: number, message: string) {
 		super(message);
+		this.status = status;
 		this.name = 'TargetRejected';
 	}
 }
@@ -41,6 +41,7 @@ const API_TARGETS: readonly ApiTarget[] = [
 	{ host: 'generativelanguage.googleapis.com', forwardCredentials: true },
 	{ host: '-aiplatform.googleapis.com', forwardCredentials: true },
 	{ host: 'api.github.com', forwardCredentials: true },
+	{ host: 'api.harvestapp.com', forwardCredentials: true },
 	{ host: 'api.parcel.app', forwardCredentials: true },
 	{ host: 'api.17track.net', forwardCredentials: true }
 ];

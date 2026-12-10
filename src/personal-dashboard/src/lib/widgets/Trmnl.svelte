@@ -235,6 +235,7 @@
 			<input
 					id="trmnl-token"
 					type="password"
+					autocomplete="new-password"
 					bind:value={accessToken}
 					placeholder="Used for display image"
 					class="w-full rounded-lg border border-black/40 bg-neutral-900 p-2.5 text-sm text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50"
@@ -247,6 +248,7 @@
 			<input
 					id="trmnl-user-api"
 					type="password"
+					autocomplete="new-password"
 					bind:value={userApiKey}
 					placeholder="Used for battery data"
 					class="w-full rounded-lg border border-black/40 bg-neutral-900 p-2.5 text-sm text-white outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500/50"

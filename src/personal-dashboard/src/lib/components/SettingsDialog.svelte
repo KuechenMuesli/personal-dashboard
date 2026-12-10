@@ -70,9 +70,13 @@
       <h3 class="text-lg font-semibold tracking-tight">{title}</h3>
     </header>
 
-    <div class="ds-scroll flex-grow space-y-4 overflow-y-auto pr-2">
-      {@render children()}
-    </div>
+    <!-- Kinder erst beim Oeffnen einhaengen, damit Chrome keine versteckten
+         Passwort-/Token-Felder auf der Startseite sieht und die Suchleiste autofillt. -->
+    {#if show}
+      <div class="ds-scroll flex-grow space-y-4 overflow-y-auto pr-2">
+        {@render children()}
+      </div>
+    {/if}
 
     <footer class="mt-2 flex shrink-0 justify-end gap-2 border-t border-line pt-4">
       {#if onSave}

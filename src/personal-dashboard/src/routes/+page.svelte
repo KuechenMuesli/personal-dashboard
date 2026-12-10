@@ -33,6 +33,7 @@
     todo:             { name: i18n.t.widgets.todo, load: () => import("$lib/widgets/Todo.svelte"), defaultSize: { width: 2, height: 4 }, hasSettings: true, minSize: { width: 2, height: 4 }, maxSize: { width: null, height: null } },
     clipboardSync:    { name: i18n.t.widgets.clipboardSync || 'Clipboard Sync', load: () => import("$lib/widgets/ClipboardSync.svelte"), defaultSize: { width: 2, height: 3 }, hasSettings: false, minSize: { width: null, height: null }, maxSize: { width: null, height: null }, maxCount: 1 },
     github:           { name: i18n.t.widgets.github, load: () => import("$lib/widgets/GitHub.svelte"), defaultSize: { width: 2, height: 5 }, hasSettings: true, minSize: { width: 1, height: 2 }, maxSize: { width: null, height: null } },
+    harvest:          { name: i18n.t.widgets.harvest, load: () => import("$lib/widgets/HarvestOvertime.svelte"), defaultSize: { width: 2, height: 2 }, hasSettings: true, minSize: { width: 1, height: 1 }, maxSize: { width: null, height: null } },
     workspaces:       { name: 'Workspaces', load: () => import("$lib/widgets/Workspaces.svelte"), defaultSize: { width: 2, height: 1 }, hasSettings: true, minSize: { width: 1, height: 1 }, maxSize: { width: 2, height: 2 }, maxCount: 1 },
     loginPrompt:      { name: 'Login', load: () => import("$lib/widgets/LoginPrompt.svelte"), defaultSize: { width: 2, height: 1 }, hasSettings: false, systemOnly: true, unremovable: true, fixedSize: true, maxCount: 1 },
     assistant:        { name: 'AI Assistant', load: () => import("$lib/widgets/Assistant.svelte"), defaultSize: { width: 3, height: 5 }, hasSettings: true, minSize: { width: 2, height: 3 }, maxSize: { width: null, height: null } },
@@ -403,7 +404,15 @@
         for (let i = 0; i < localStorage.length; i++) {
            const k = localStorage.key(i);
            if (k && k.endsWith(`-${w.id}`)) {
-              if (k.includes('api-key') || k.includes('auth-mode') || k.includes('assistant-sa') || k.includes('assistant-loc')) continue;
+              if (
+                k.includes('api-key') ||
+                k.includes('auth-mode') ||
+                k.includes('assistant-sa') ||
+                k.includes('assistant-loc') ||
+                k.includes('harvest-secret') ||
+                k.includes('harvest-cache') ||
+                k.includes('github-token')
+              ) continue;
               custom_data[k] = localStorage.getItem(k);
            }
         }

@@ -792,6 +792,7 @@
       <input
         id="gh-token-{id}"
         type="password"
+        autocomplete="new-password"
         bind:value={token}
         placeholder="github_pat_..."
         class="ds-input"

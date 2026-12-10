@@ -2,9 +2,8 @@
   import { onMount, onDestroy, getContext } from "svelte";
   import { slide } from "svelte/transition";
   import { page } from "$app/stores";
-  import { Clock, MapPin, FileText, Pencil, X, GripVertical, Check, ChevronDown, Eye, EyeOff } from "lucide-svelte";
-  // @ts-ignore
-  import ICAL from 'ical.js';
+  import { Clock, MapPin, FileText, Pencil, X, GripVertical, Check, ChevronDown, Eye, EyeOff, Video } from "lucide-svelte";
+  import { extractMeetingUrl, parseICS, stripMeetingBoilerplate, type ParsedCalendarEvent } from '$lib/icsParser';
   import { i18n } from '$lib/i18n/i18n.svelte';
   import SettingsDialog from "$lib/components/SettingsDialog.svelte";
   import WidgetCard from "$lib/components/WidgetCard.svelte";
@@ -20,18 +19,13 @@
     hidden?: boolean;
   }
 
-  interface CalendarEvent {
-    id: string;
-    title: string;
-    description?: string;
-    start: Date;
-    end: Date;
-    location?: string;
+  interface CalendarEvent extends ParsedCalendarEvent {
     calName?: string;
     calColor?: string;
   }
 
   interface Calendar {
+    id: string;
     name: string;
     color: string;
     events: CalendarEvent[];
@@ -70,6 +64,7 @@
   const isLoggedIn = $derived(!!($page.data.user || $page.data.session?.user));
 
   const PROXY_URL = "/api/proxy";
+  let fetchGeneration = 0;
 
   const isHeight1 = $derived(height === 1);
   const isLarge = $derived(height >= 3);
@@ -162,14 +157,19 @@
   }
 
   async function fetchAllCalendars(force = false) {
+    const gen = ++fetchGeneration;
     isLoading = true;
     const loadedCalendars: Calendar[] = [];
+    const seenUrls = new Set<string>();
 
     for (const config of storedConfigs) {
       if (config.hidden || config.type === 'microsoft') continue;
+      const normalizedUrl = (config.url || '').replace(/^webcal:\/\//i, 'https://').trim();
+      if (!normalizedUrl || seenUrls.has(normalizedUrl)) continue;
+      seenUrls.add(normalizedUrl);
 
       try {
-        const url = `${PROXY_URL}?target=${encodeURIComponent(config.url || '')}${force ? '&force=true' : ''}`;
+        const url = `${PROXY_URL}?target=${encodeURIComponent(normalizedUrl)}${force ? '&force=true' : ''}`;
         const response = await fetch(url, { headers: { 'Cache-Control': 'no-cache' }, cache: 'no-cache' });
 
         if (!response.ok) continue;
@@ -218,11 +218,16 @@
                                 id: existing.id,
                                 name: existing.name,
                                 color: existing.color,
-                                events: cal.events.map((ev: any) => ({
-                                    ...ev,
-                                    start: new Date(ev.start),
-                                    end: new Date(ev.end)
-                                }))
+                                events: cal.events.map((ev: any) => {
+                                    const meetingUrl = extractMeetingUrl([ev.meetingUrl, ev.location, ev.description]);
+                                    return {
+                                        ...ev,
+                                        meetingUrl,
+                                        description: meetingUrl ? stripMeetingBoilerplate(ev.description) : ev.description,
+                                        start: new Date(ev.start),
+                                        end: new Date(ev.end)
+                                    };
+                                })
                             });
                         }
                     }
@@ -240,6 +245,7 @@
         return idxA - idxB;
     });
 
+    if (gen !== fetchGeneration) return;
     calendarsData = loadedCalendars;
     localStorage.setItem('global-calendar-events', JSON.stringify(loadedCalendars));
     isLoading = false;
@@ -262,21 +268,34 @@
   function saveCalendar() {
     if ((!newCalUrl && editingCalType !== 'microsoft') || !newCalName) return;
 
+    const normalizedUrl = newCalUrl ? newCalUrl.replace(/^webcal:\/\//i, "https://").trim() : "";
+
     if (editingCalId) {
       storedConfigs = storedConfigs.map(c =>
         c.id === editingCalId
-          ? { ...c, url: newCalUrl ? newCalUrl.replace("webcal://", "https://").trim() : c.url, name: newCalName.trim(), color: newCalColor }
+          ? { ...c, url: normalizedUrl || c.url, name: newCalName.trim(), color: newCalColor }
           : c
       );
       editingCalId = null;
     } else {
-      storedConfigs = [...storedConfigs, {
-        id: Math.random().toString(36).substr(2, 9),
-        url: newCalUrl.replace("webcal://", "https://").trim(),
-        name: newCalName.trim(),
-        color: newCalColor,
-        type: 'webcal'
-      }];
+      const existingSameUrl = normalizedUrl
+        ? storedConfigs.find(c => (c.url || '').replace(/^webcal:\/\//i, "https://").trim() === normalizedUrl)
+        : undefined;
+      if (existingSameUrl) {
+        storedConfigs = storedConfigs.map(c =>
+          c.id === existingSameUrl.id
+            ? { ...c, name: newCalName.trim(), color: newCalColor, hidden: false }
+            : c
+        );
+      } else {
+        storedConfigs = [...storedConfigs, {
+          id: Math.random().toString(36).substr(2, 9),
+          url: normalizedUrl,
+          name: newCalName.trim(),
+          color: newCalColor,
+          type: 'webcal'
+        }];
+      }
     }
     resetForm();
     saveConfigsToCloud();
@@ -314,55 +333,6 @@
     saveSettingsLocally();
     showSettings = false;
     await fetchAllCalendars(true);
-  }
-
-  function parseICS(icsData: string): CalendarEvent[] {
-    const events: CalendarEvent[] = [];
-    try {
-      const jcalData = ICAL.parse(icsData);
-      const comp = new ICAL.Component(jcalData);
-      const vevents = comp.getAllSubcomponents('vevent');
-
-      const now = new Date();
-      const maxDate = new Date();
-      maxDate.setFullYear(now.getFullYear() + 1);
-
-      for (const vevent of vevents) {
-        const event = new ICAL.Event(vevent);
-        if (!event.startDate) continue;
-
-        if (event.isRecurring()) {
-          const expand = event.iterator();
-          let next;
-          // Prevent infinite loops just in case
-          let maxIterations = 500;
-          while ((next = expand.next()) && next.toJSDate() < maxDate && maxIterations > 0) {
-            maxIterations--;
-            const duration = event.endDate ? event.endDate.toJSDate().getTime() - event.startDate.toJSDate().getTime() : 0;
-            events.push({
-              id: Math.random().toString(36).substring(2, 11),
-              title: event.summary,
-              description: event.description || undefined,
-              location: event.location || undefined,
-              start: next.toJSDate(),
-              end: new Date(next.toJSDate().getTime() + duration)
-            });
-          }
-        } else {
-          events.push({
-            id: Math.random().toString(36).substring(2, 11),
-            title: event.summary,
-            description: event.description || undefined,
-            location: event.location || undefined,
-            start: event.startDate.toJSDate(),
-            end: event.endDate ? event.endDate.toJSDate() : event.startDate.toJSDate()
-          });
-        }
-      }
-    } catch (e) {
-      console.error("Failed to parse ICS with ical.js", e);
-    }
-    return events;
   }
 
   function formatDateShort(date: Date) {
@@ -403,9 +373,12 @@
 {/snippet}
 
 {#snippet eventItem(event: CalendarEvent, dateLabel: string, showCalName: boolean)}
-	<button
+	<div
+			role="button"
+			tabindex="0"
 			class="flex flex-col gap-2 rounded-lg bg-black/20 p-2.5 transition-colors hover:bg-black/40 border border-transparent hover:border-black/40 cursor-pointer overflow-hidden w-full text-left"
 			onclick={() => toggleExpand(event.id)}
+			onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpand(event.id); } }}
 	>
 		<div class="flex items-start gap-3 w-full">
 			<div class="w-1 rounded-full shrink-0 mt-1" style="background-color: {event.calColor}; min-height: 24px;"></div>
@@ -415,6 +388,19 @@
 					<span class="truncate text-[10px] text-neutral-500 font-medium">{event.calName}</span>
 				{/if}
 			</div>
+			{#if event.meetingUrl}
+				<a
+						href={event.meetingUrl}
+						target="_blank"
+						rel="noopener noreferrer"
+						onclick={(e) => e.stopPropagation()}
+						title={i18n.t.w.calendar.joinMeeting}
+						aria-label={i18n.t.w.calendar.joinMeeting}
+						class="ds-icon-btn mt-0.5 h-6 w-6 shrink-0 bg-accent-soft text-accent hover:bg-accent hover:text-on-accent"
+				>
+					<Video size={12} />
+				</a>
+			{/if}
 			<div class="flex flex-col items-end shrink-0 text-right">
 				<span class="text-xs font-semibold tabular-nums text-blue-400">{dateLabel}</span>
 				<span class="text-[10px] tabular-nums text-neutral-500">{formatTime(event.start)}</span>
@@ -436,6 +422,20 @@
 					</div>
 				{/if}
 
+				{#if event.meetingUrl}
+					<div>
+						<a
+								href={event.meetingUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								class="inline-flex items-center gap-1.5 rounded-md bg-accent-soft px-2 py-1 text-[11px] font-semibold text-accent transition-colors hover:bg-accent hover:text-on-accent"
+						>
+							<Video size={12} />
+							<span>{i18n.t.w.calendar.joinMeeting}</span>
+						</a>
+					</div>
+				{/if}
+
 				{#if event.description}
 					<div class="flex gap-2 items-start">
 						<FileText class="shrink-0 mt-0.5 text-neutral-500" size={12} strokeWidth={2.5} />
@@ -444,17 +444,35 @@
 				{/if}
 			</div>
 		{/if}
-	</button>
+	</div>
 {/snippet}
 
 {#snippet groupedEventItem(event: CalendarEvent)}
-	<button
+	<div
+			role="button"
+			tabindex="0"
 			class="flex flex-col cursor-pointer rounded p-1.5 -mx-1.5 hover:bg-black/20 transition-colors w-full text-left"
 			onclick={() => toggleExpand(event.id)}
+			onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleExpand(event.id); } }}
 	>
-		<div class="flex items-baseline justify-between gap-2 w-full">
-			<span class="text-xs text-slate-200 {expandedEventId === event.id ? '' : 'truncate'}">{event.title}</span>
-			<span class="shrink-0 text-[10px] text-neutral-500 tabular-nums">{formatDateShort(event.start)}</span>
+		<div class="flex items-center justify-between gap-2 w-full">
+			<span class="text-xs text-slate-200 min-w-0 flex-1 {expandedEventId === event.id ? '' : 'truncate'}">{event.title}</span>
+			<div class="flex items-center gap-1.5 shrink-0">
+				{#if event.meetingUrl}
+					<a
+							href={event.meetingUrl}
+							target="_blank"
+							rel="noopener noreferrer"
+							onclick={(e) => e.stopPropagation()}
+							title={i18n.t.w.calendar.joinMeeting}
+							aria-label={i18n.t.w.calendar.joinMeeting}
+							class="ds-icon-btn h-5 w-5 bg-accent-soft text-accent hover:bg-accent hover:text-on-accent"
+					>
+						<Video size={11} />
+					</a>
+				{/if}
+				<span class="text-[10px] text-neutral-500 tabular-nums">{formatDateShort(event.start)}</span>
+			</div>
 		</div>
 
 		{#if expandedEventId === event.id}
@@ -469,12 +487,25 @@
 						<span class="break-words text-neutral-300">{event.location}</span>
 					</div>
 				{/if}
+				{#if event.meetingUrl}
+					<div class="pt-0.5">
+						<a
+								href={event.meetingUrl}
+								target="_blank"
+								rel="noopener noreferrer"
+								class="inline-flex items-center gap-1 rounded bg-accent-soft px-2 py-0.5 text-[10px] font-semibold text-accent transition-colors hover:bg-accent hover:text-on-accent"
+						>
+							<Video size={10} />
+							<span>{i18n.t.w.calendar.joinMeeting}</span>
+						</a>
+					</div>
+				{/if}
 				{#if event.description}
 					<div class="whitespace-pre-wrap break-words pt-1.5 border-t border-black/40 mt-1.5 leading-relaxed max-h-24 overflow-y-auto scrollbar-thin scrollbar-thumb-neutral-700">{event.description}</div>
 				{/if}
 			</div>
 		{/if}
-	</button>
+	</div>
 {/snippet}
 
 <WidgetCard

@@ -265,7 +265,8 @@ common: {
       add: 'Add Calendar',
       remove: 'Remove Calendar',
       namePlaceholder: 'Calendar Name (e.g. Work)',
-      urlPlaceholder: 'ICS URL (https://...)'
+      urlPlaceholder: 'ICS URL (https://...)',
+      joinMeeting: 'Join video call'
     },
     clock: {
       clock: 'Clock',

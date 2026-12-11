@@ -26,6 +26,7 @@
   } from '$lib/harvestClient';
   import {
     AlertTriangle,
+    Check,
     ChevronDown,
     ChevronRight,
     Clock,
@@ -102,7 +103,7 @@
   const isRow3 = $derived(height === 3);
   const isRow4 = $derived(height === 4);
   const hasTabs = $derived(height >= 4);
-  const showHeaderTabs = $derived(hasTabs && pixelWidth >= 230);
+  const showHeaderTabs = $derived(hasTabs && pixelWidth >= 295);
   const showBottomWarning = $derived(!isRow4 && showHeaderTabs);
 
   const overtime = $derived.by(() => {
@@ -127,8 +128,8 @@
 
   const cardTitle = $derived.by(() => {
     if (isLoading && !overtime) return i18n.t.w.common.syncing;
-    if (showHeaderTabs && pixelWidth < 340) return i18n.t.w.harvest.shortTitle;
-    if (pixelWidth > 0 && pixelWidth < 210) return i18n.t.w.harvest.shortTitle;
+    if (showHeaderTabs && pixelWidth < 400) return i18n.t.w.harvest.shortTitle;
+    if (pixelWidth > 0 && pixelWidth < 250) return i18n.t.w.harvest.shortTitle;
     return i18n.t.w.harvest.title;
   });
 
@@ -340,6 +341,14 @@
     syncFromHarvest(syncKey, true);
   }
 
+  function toggleIncludeToday() {
+    settings = {
+      ...settings,
+      includeToday: !settings.includeToday
+    };
+    persistSettingsOnly();
+  }
+
   function applySmartCompRule(taskId: string) {
     settings = {
       ...settings,
@@ -438,6 +447,32 @@
   }
 </script>
 
+{#snippet includeTodayToggle(showLabel = true)}
+  <button
+    type="button"
+    role="checkbox"
+    aria-checked={settings.includeToday}
+    onclick={toggleIncludeToday}
+    title={i18n.t.w.harvest.includeToday}
+    class="ds-focus inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-1.5 py-1 text-[11px] font-medium transition-colors hover:bg-fill {settings.includeToday
+      ? 'text-secondary hover:text-primary'
+      : 'text-muted hover:text-secondary'}"
+  >
+    <span
+      class="flex h-3 w-3 shrink-0 items-center justify-center rounded-[3px] border transition-colors {settings.includeToday
+        ? 'border-accent bg-accent text-on-accent'
+        : 'border-line-strong bg-sunken'}"
+    >
+      {#if settings.includeToday}
+        <Check size={9} strokeWidth={3} />
+      {/if}
+    </span>
+    {#if showLabel}
+      <span>{i18n.t.w.harvest.today}</span>
+    {/if}
+  </button>
+{/snippet}
+
 <div class="h-full w-full" bind:clientWidth={pixelWidth}>
   {#if isRow1}
     <!-- Hoehe 1 (~34px): einzeilige Statuskachel -->
@@ -474,8 +509,11 @@
           <span class="ds-numeric text-sm font-semibold tracking-tight {balanceTone(s.currentBalanceMinutes)}">
             {fmt(s.currentBalanceMinutes, true)}
           </span>
-          {#if pixelWidth >= 300}
+          {#if pixelWidth >= 340}
             <span class="ds-caption ds-numeric text-[11px]">{fmtEquivDays(s.equivalentDaysOff)}</span>
+          {/if}
+          {#if pixelWidth >= 250}
+            {@render includeTodayToggle(true)}
           {/if}
           {#if pixelWidth >= 170}
             <button
@@ -519,6 +557,7 @@
                 <AlertTriangle size={11} />
               </span>
             {/if}
+            {@render includeTodayToggle(pixelWidth >= 190)}
             <button
               type="button"
               class="ds-icon-btn h-5 w-5"
@@ -580,11 +619,12 @@
                 title={fmtUnloggedSummary(overtime.summary.unloggedWorkdays)}
               >
                 <AlertTriangle size={11} />
-                {#if pixelWidth >= 230}
+                {#if pixelWidth >= 280}
                   <span>{i18n.t.w.harvest.unloggedShort.replace('{count}', String(overtime.summary.unloggedWorkdays))}</span>
                 {/if}
               </span>
             {/if}
+            {@render includeTodayToggle(pixelWidth >= 190)}
             <button
               type="button"
               class="ds-icon-btn h-5 w-5"
@@ -669,19 +709,22 @@
               </button>
             {/if}
           </div>
-          <div class="ds-segment shrink-0">
-            {#if showHeaderTabs}
-              <WidgetTabs options={viewTabOptions} bind:selected={activeView} />
-            {/if}
-            <button
-              type="button"
-              class="ds-icon-btn h-5 w-5"
-              onclick={refreshNow}
-              disabled={isLoading || !isConfigured}
-              title={i18n.t.w.common.refresh}
-            >
-              <RefreshCw size={11} class={isLoading ? 'animate-spin' : ''} />
-            </button>
+          <div class="flex shrink-0 items-center gap-1.5">
+            {@render includeTodayToggle(pixelWidth >= 190)}
+            <div class="ds-segment shrink-0">
+              {#if showHeaderTabs}
+                <WidgetTabs options={viewTabOptions} bind:selected={activeView} />
+              {/if}
+              <button
+                type="button"
+                class="ds-icon-btn h-5 w-5"
+                onclick={refreshNow}
+                disabled={isLoading || !isConfigured}
+                title={i18n.t.w.common.refresh}
+              >
+                <RefreshCw size={11} class={isLoading ? 'animate-spin' : ''} />
+              </button>
+            </div>
           </div>
         </div>
 

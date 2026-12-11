@@ -196,6 +196,14 @@ test('Unlogged workdays are flagged while weekends, holidays, and absences are n
 	assert.equal(byDate.get('2026-01-11')?.isUnloggedWorkday, false);
 	assert.equal(res.summary.unloggedWorkdays, 2);
 	assert.equal(res.weeks[0].unloggedWorkdays, 2);
+
+	// Heute (auch bei includeToday: true) darf noch nicht als ungeloggter Arbeitstag gezaehlt werden.
+	settings.includeToday = true;
+	const resToday = calculateOvertime(entries, settings, null, null, '2026-01-06'); // Tue (today, 0h)
+	const byDateToday = new Map(resToday.days.map((d) => [d.date, d]));
+	assert.equal(byDateToday.get('2026-01-06')?.isToday, true);
+	assert.equal(byDateToday.get('2026-01-06')?.isUnloggedWorkday, false);
+	assert.equal(resToday.summary.unloggedWorkdays, 0);
 });
 
 test('Daily break calculation sums gaps between bookings and merges overlaps', () => {

@@ -103,6 +103,7 @@
   const isRow4 = $derived(height === 4);
   const hasTabs = $derived(height >= 4);
   const showHeaderTabs = $derived(hasTabs && pixelWidth >= 230);
+  const showBottomWarning = $derived(!isRow4 && showHeaderTabs);
 
   const overtime = $derived.by(() => {
     if (!isConfigured && rawEntries.length === 0) return null;
@@ -654,7 +655,20 @@
         </button>
       {:else}
         <div class="mb-2 flex shrink-0 items-center justify-between gap-2 border-b border-line pb-1.5">
-          <h2 class="ds-label truncate">{cardTitle}</h2>
+          <div class="flex min-w-0 items-center gap-1.5">
+            <h2 class="ds-label truncate">{cardTitle}</h2>
+            {#if overtime && overtime.summary.unloggedWorkdays > 0 && !showBottomWarning}
+              <button
+                type="button"
+                onclick={openUnloggedWeeks}
+                class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] font-medium text-warning transition-colors hover:bg-warning/25"
+                title={fmtUnloggedSummary(overtime.summary.unloggedWorkdays)}
+              >
+                <AlertTriangle size={10} />
+                <span>{overtime.summary.unloggedWorkdays}</span>
+              </button>
+            {/if}
+          </div>
           <div class="ds-segment shrink-0">
             {#if showHeaderTabs}
               <WidgetTabs options={viewTabOptions} bind:selected={activeView} />
@@ -695,7 +709,7 @@
           {/if}
 
           {#if activeView === 'overview'}
-            <div class="flex flex-1 flex-col justify-center gap-2 overflow-hidden">
+            <div class="flex min-h-0 flex-1 flex-col gap-2">
               <!-- Saldo -->
               <div class="flex items-baseline justify-between gap-2 px-0.5">
                 <div class="flex min-w-0 items-center gap-1.5">
@@ -753,11 +767,11 @@
                 {/if}
               </div>
 
-              {#if s.unloggedWorkdays > 0}
+              {#if s.unloggedWorkdays > 0 && showBottomWarning}
                 <button
                   type="button"
                   onclick={openUnloggedWeeks}
-                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-left text-[11px] text-warning transition-colors hover:bg-warning/15"
+                  class="mt-auto flex w-full shrink-0 cursor-pointer items-center justify-between gap-2 rounded-lg border border-warning/30 bg-warning/10 px-2.5 py-1.5 text-left text-[11px] text-warning transition-colors hover:bg-warning/15"
                 >
                   <span class="flex min-w-0 items-center gap-1.5 font-medium">
                     <AlertTriangle size={12} class="shrink-0" />
@@ -765,8 +779,8 @@
                   </span>
                   <ChevronRight size={12} class="shrink-0" />
                 </button>
-              {:else if smartCompCandidate && !isRow4}
-                <div class="flex items-center justify-between gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5 text-[11px]">
+              {:else if smartCompCandidate && showBottomWarning}
+                <div class="mt-auto flex shrink-0 items-center justify-between gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5 text-[11px]">
                   <span class="truncate text-primary">
                     {i18n.t.w.harvest.smartHintTitle.replace('{task}', smartCompCandidate.name)}
                   </span>
@@ -812,7 +826,11 @@
                           title={fmtUnloggedSummary(wk.unloggedWorkdays)}
                         >
                           <AlertTriangle size={10} />
-                          <span>{i18n.t.w.harvest.unloggedShort.replace('{count}', String(wk.unloggedWorkdays))}</span>
+                          <span>
+                            {pixelWidth >= 300
+                              ? i18n.t.w.harvest.unloggedShort.replace('{count}', String(wk.unloggedWorkdays))
+                              : wk.unloggedWorkdays}
+                          </span>
                         </span>
                       {/if}
                     </div>
@@ -843,9 +861,12 @@
                               {fmtShortDate(day.date)}
                             </span>
                             {#if day.isUnloggedWorkday}
-                              <span class="inline-flex shrink-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[9px] font-medium text-warning">
-                                <AlertTriangle size={9} />
-                                {i18n.t.w.harvest.unloggedDay}
+                              <span
+                                class="inline-flex min-w-0 items-center gap-1 rounded bg-warning/15 px-1.5 py-0.5 text-[9px] font-medium text-warning"
+                                title={i18n.t.w.harvest.unloggedDay}
+                              >
+                                <AlertTriangle size={9} class="shrink-0" />
+                                <span class="truncate">{i18n.t.w.harvest.unloggedDay}</span>
                               </span>
                             {:else if day.status !== 'working' && day.status !== 'weekend'}
                               <span class="truncate rounded bg-fill px-1.5 py-0.5 text-[9px] text-secondary">
@@ -854,7 +875,7 @@
                             {/if}
                           </div>
                           <div class="flex shrink-0 items-center gap-2 ds-numeric">
-                            {#if pixelWidth >= 250}
+                            {#if pixelWidth >= 280}
                               <span class="text-[10px] text-muted">
                                 {fmtPair(day.actualMinutes, day.targetMinutes)}
                               </span>

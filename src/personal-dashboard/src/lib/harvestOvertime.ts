@@ -818,9 +818,10 @@ export function calculateOvertime(
 			takenCompMinutes = Math.max(0, dayTargetEffectiveMinutes - effectiveActualMinutes);
 		}
 
-		// Nur abgerechnete echte Arbeitstage ohne jeden Eintrag markieren (nie Wochenende/Feiertag/Abwesenheit).
+		// Nur vergangene echte Arbeitstage ohne jeden Eintrag markieren (nie heute, nie Wochenende/Feiertag/Abwesenheit).
 		const isUnloggedWorkday =
 			!isFuture &&
+			iso < todayIso &&
 			status === 'working' &&
 			dayTargetEffectiveMinutes > 0 &&
 			effectiveActualMinutes === 0 &&

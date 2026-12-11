@@ -624,22 +624,30 @@
   });
 
   onMount(() => {
-    tick().then(() => {
-      const firstSearch = document.querySelector('input[placeholder="Search..."]') as HTMLInputElement;
-      if (firstSearch) firstSearch.focus();
-    });
-
     const handleGlobalKey = (e: KeyboardEvent) => {
+      const active = document.activeElement as HTMLElement | null;
       if (
-        ['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '') || 
-        isEditing || 
-        document.querySelector('dialog[open]')
+        isEditing ||
+        document.querySelector('dialog[open]') ||
+        (active && (['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable))
       ) return;
 
-      const isPaste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v';
-      if (!isPaste && (e.ctrlKey || e.metaKey || e.altKey)) return;
+      // Nur die erste sichtbare Suchleiste uebernimmt den Fokus.
+      if (!searchInput || document.querySelector('input[data-dashboard-search]') !== searchInput) return;
 
-      if (e.key.length === 1 || isPaste) searchInput?.focus();
+      const isPaste = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v';
+      if (isPaste) {
+        // ClipboardSync hat bei Ctrl/Cmd+V Vorrang vor dem Fokussieren der Suchleiste.
+        if (document.querySelector('[data-clipboard-sync]')) return;
+        searchInput.focus();
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+
+      if (e.key.length === 1 && e.key !== ' ') {
+        searchInput.focus();
+      }
     };
 
     window.addEventListener('keydown', handleGlobalKey);
@@ -807,6 +815,7 @@
 
 				<input
 						bind:this={searchInput}
+						data-dashboard-search
 						type="search"
 						name="dashboard-search"
 						autocomplete="off"

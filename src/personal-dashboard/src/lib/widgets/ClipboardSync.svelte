@@ -122,24 +122,30 @@
     }
   }
 
+  function isEditableTargetFocused(): boolean {
+    const active = document.activeElement as HTMLElement | null;
+    if (!active) return false;
+    return ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName) || active.isContentEditable;
+  }
+
   $effect(() => {
     const handleGlobalKeydown = (e: KeyboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
-      
+      if (isEditableTargetFocused() || document.querySelector('dialog[open]')) return;
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
-        e.stopPropagation();
+        e.stopImmediatePropagation();
       }
     };
 
     const handleGlobalPaste = async (e: ClipboardEvent) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName || '')) return;
-      
+      if (isEditableTargetFocused() || document.querySelector('dialog[open]')) return;
+
       e.preventDefault();
       e.stopImmediatePropagation();
-      
+
       await handlePaste(e);
     };
-    
+
     window.addEventListener('keydown', handleGlobalKeydown, true);
     window.addEventListener('paste', handleGlobalPaste);
     return () => {
@@ -435,12 +441,12 @@
 
 <WidgetCard isConfigured={true} padding={false}>
   <div class="flex h-full w-full flex-col font-sans relative {isDragging ? 'bg-blue-500/10' : ''} outline-none"
+       data-clipboard-sync
        tabindex="-1"
        ondragenter={handleDragEnter}
        ondragover={handleDragOver}
        ondragleave={handleDragLeave}
        ondrop={handleDrop}
-       onpaste={handlePaste}
        role="application"
   >
     <div class="flex flex-col flex-grow w-full relative overflow-hidden">

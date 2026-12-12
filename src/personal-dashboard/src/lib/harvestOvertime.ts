@@ -74,6 +74,7 @@ export interface HarvestSettings {
 	dayOverrides: Record<string, DayOverride>;
 	rules: ClassificationRules;
 	timeFormat: TimeFormat;
+	plannedBreakMinutes: number;
 }
 
 export interface HarvestUserProfile {
@@ -279,7 +280,8 @@ export function createDefaultSettings(now: Date = new Date()): HarvestSettings {
 			tasks: {},
 			projectTasks: {}
 		},
-		timeFormat: 'hhmm'
+		timeFormat: 'hhmm',
+		plannedBreakMinutes: 30
 	};
 }
 
@@ -327,7 +329,11 @@ export function normalizeSettings(raw: Partial<HarvestSettings> | null | undefin
 					? { ...raw.rules.projectTasks }
 					: {}
 		},
-		timeFormat: raw.timeFormat === 'decimal' ? 'decimal' : 'hhmm'
+		timeFormat: raw.timeFormat === 'decimal' ? 'decimal' : 'hhmm',
+		plannedBreakMinutes:
+			typeof raw.plannedBreakMinutes === 'number' && Number.isFinite(raw.plannedBreakMinutes)
+				? Math.max(0, Math.min(480, Math.round(raw.plannedBreakMinutes)))
+				: base.plannedBreakMinutes
 	};
 }
 
@@ -1070,6 +1076,118 @@ export function calculateDailyBreaks(entries: HarvestRawTimeEntry[]): DailyBreak
 		lastEndMinutes: merged[merged.length - 1].end,
 		hasTimestamps: true
 	};
+}
+
+export interface TargetFinishEstimate {
+	status: 'pending' | 'reached';
+	estimatedEndMinutes: number | null;
+	remainingWorkMinutes: number;
+	breakTakenMinutes: number;
+	plannedBreakMinutes: number;
+	remainingBreakMinutes: number;
+	breakExceededMinutes: number;
+	hasRunningTimer: boolean;
+}
+
+/**
+ * Berechnet die voraussichtliche Uhrzeit, zu der die heutige Soll-Arbeitszeit erreicht ist.
+ * Plant `plannedBreakMinutes` taegliche Pause ein; uebersteigen die bisherigen Pausen
+ * (inkl. einer aktuell laufenden Pause zwischen letztem Block und `nowMinutes`) den Plan,
+ * verschiebt sich das erwartete Arbeitsende entsprechend nach hinten.
+ */
+export function estimateTargetFinish(params: {
+	todayEntries: HarvestRawTimeEntry[];
+	todayTargetMinutes: number;
+	plannedBreakMinutes: number;
+	nowMinutes: number;
+	rules?: ClassificationRules;
+}): TargetFinishEstimate | null {
+	const { todayEntries, todayTargetMinutes, plannedBreakMinutes, nowMinutes, rules } = params;
+	if (todayTargetMinutes <= 0) return null;
+
+	const effectiveRules: ClassificationRules = rules ?? {
+		projects: {},
+		tasks: {},
+		projectTasks: {}
+	};
+
+	const relevantEntries = todayEntries.filter((entry) => {
+		const category = classifyTimeEntry(entry, effectiveRules);
+		return category === 'work' || category === 'credited_absence';
+	});
+
+	if (relevantEntries.length === 0) return null;
+
+	const actualMinutes = relevantEntries.reduce((sum, e) => sum + entryDurationMinutes(e), 0);
+	const breaks = calculateDailyBreaks(relevantEntries);
+	const hasRunningTimer = relevantEntries.some((e) => Boolean(e.is_running));
+	const planned = Math.max(0, Math.round(plannedBreakMinutes));
+	const remainingWorkMinutes = Math.max(0, Math.round(todayTargetMinutes) - actualMinutes);
+
+	const ongoingBreak =
+		!hasRunningTimer &&
+		breaks.hasTimestamps &&
+		breaks.lastEndMinutes !== null &&
+		remainingWorkMinutes > 0
+			? Math.max(0, nowMinutes - breaks.lastEndMinutes)
+			: 0;
+
+	const breakTakenMinutes = breaks.breakMinutes + ongoingBreak;
+	const breakExceededMinutes = Math.max(0, breakTakenMinutes - planned);
+
+	if (remainingWorkMinutes === 0) {
+		return {
+			status: 'reached',
+			estimatedEndMinutes: null,
+			remainingWorkMinutes: 0,
+			breakTakenMinutes,
+			plannedBreakMinutes: planned,
+			remainingBreakMinutes: 0,
+			breakExceededMinutes,
+			hasRunningTimer
+		};
+	}
+
+	const remainingBreakMinutes = Math.max(0, planned - breakTakenMinutes);
+
+	// Bei laufendem Timer dient der Snapshot-Endpunkt als Referenz, damit Poll-Verzoegerung
+	// zwischen zwei Harvest-Syncs nicht als kuenstliche Pause gezaehlt wird.
+	let referenceMinutes: number;
+	if (hasRunningTimer && breaks.hasTimestamps && breaks.lastEndMinutes !== null) {
+		referenceMinutes = breaks.lastEndMinutes;
+	} else if (breaks.hasTimestamps && breaks.lastEndMinutes !== null) {
+		referenceMinutes = Math.max(nowMinutes, breaks.lastEndMinutes);
+	} else {
+		referenceMinutes = nowMinutes;
+	}
+
+	return {
+		status: 'pending',
+		estimatedEndMinutes: referenceMinutes + remainingWorkMinutes + remainingBreakMinutes,
+		remainingWorkMinutes,
+		breakTakenMinutes,
+		plannedBreakMinutes: planned,
+		remainingBreakMinutes,
+		breakExceededMinutes,
+		hasRunningTimer
+	};
+}
+
+export function formatClockTime(
+	totalMinutes: number,
+	options: { hour12?: boolean } = {}
+): string {
+	const { hour12 = false } = options;
+	const normalized = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+	const h24 = Math.floor(normalized / 60);
+	const m = normalized % 60;
+	const mm = String(m).padStart(2, '0');
+	if (hour12) {
+		const suffix = h24 >= 12 ? 'PM' : 'AM';
+		const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+		return `${h12}:${mm} ${suffix}`;
+	}
+	return `${String(h24).padStart(2, '0')}:${mm}`;
 }
 
 export function formatMinutes(

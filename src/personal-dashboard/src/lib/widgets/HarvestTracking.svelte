@@ -103,7 +103,6 @@
 
   let isLoading = $state(false);
   let isMutating = $state(false);
-  let saveState = $state<'idle' | 'saving' | 'saved'>('idle');
   let errorMessage = $state<string | null>(null);
   let settingsLoaded = $state(false);
   let credsLoaded = $state(false);
@@ -124,7 +123,6 @@
   let lastSavedNote = '';
   let noteFocused = false;
   let noteDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-  let savedBadgeTimer: ReturnType<typeof setTimeout> | null = null;
 
   const isConfigured = $derived(Boolean(accountId.trim() && token.trim()));
   const syncKey = $derived(isConfigured ? `${accountId.trim()}|${token.trim()}` : '');
@@ -261,7 +259,6 @@
           lastSavedNote = noteInput.trim();
           startTimeInput = toHtmlTimeInput(active.started_time);
           endTimeInput = '';
-          saveState = 'idle';
         } else if (!noteFocused && noteDebounceTimer === null) {
           const remoteNote = active.notes || '';
           if (remoteNote !== noteInput) {
@@ -282,7 +279,6 @@
         lastSavedNote = '';
         startTimeInput = '';
         endTimeInput = '';
-        saveState = 'idle';
       }
     });
   });
@@ -356,7 +352,6 @@
     return () => {
       clearInterval(timer);
       clearNoteDebounce();
-      if (savedBadgeTimer) clearTimeout(savedBadgeTimer);
       window.removeEventListener('harvest-entries-updated', onExternalUpdate);
     };
   });
@@ -366,14 +361,6 @@
       clearTimeout(noteDebounceTimer);
       noteDebounceTimer = null;
     }
-  }
-
-  function flashSavedState() {
-    saveState = 'saved';
-    if (savedBadgeTimer) clearTimeout(savedBadgeTimer);
-    savedBadgeTimer = setTimeout(() => {
-      if (saveState === 'saved') saveState = 'idle';
-    }, 1600);
   }
 
   function loadLocalState() {
@@ -773,7 +760,6 @@
     }
   ) {
     if (!isConfigured) return;
-    saveState = 'saving';
     errorMessage = null;
     const creds = { accountId: accountId.trim(), token: token.trim() };
 
@@ -783,10 +769,16 @@
         lastSavedNote = payload.notes;
       }
       replaceLocalEntry(updated);
-      flashSavedState();
-      notifyOtherWidgets();
+      // Nur andere Widgets anpingen, wenn sich Zeiten oder Projekt/Aufgabe geaendert haben.
+      if (
+        payload.project_id !== undefined ||
+        payload.task_id !== undefined ||
+        payload.started_time !== undefined ||
+        payload.ended_time !== undefined
+      ) {
+        notifyOtherWidgets();
+      }
     } catch (err) {
-      saveState = 'idle';
       errorMessage = describeError(err).message;
     }
   }
@@ -1261,11 +1253,6 @@
                         <span class="ds-numeric text-xs font-semibold tracking-tight text-success">
                           {formatLiveSeconds(runningSeconds)}
                         </span>
-                        {#if saveState === 'saving' && pixelWidth >= 280}
-                          <span class="truncate text-[10px] text-success/75">{i18n.t.w.harvestTracking.savingChanges}</span>
-                        {:else if saveState === 'saved'}
-                          <Check size={11} class="shrink-0 text-success/80" />
-                        {/if}
                       </div>
                       <button
                         type="button"

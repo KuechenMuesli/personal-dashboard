@@ -414,6 +414,21 @@
         </div>
       </div>
 
+      <div class="space-y-1.5">
+        <label for="hv-break-{id}" class="ds-label block">{i18n.t.w.harvest.plannedBreak}</label>
+        <input
+          id="hv-break-{id}"
+          type="number"
+          min="0"
+          max="240"
+          step="5"
+          bind:value={settings.plannedBreakMinutes}
+          class="ds-input ds-numeric"
+          onkeydown={stopKey}
+        />
+        <p class="ds-caption">{i18n.t.w.harvest.plannedBreakHelp}</p>
+      </div>
+
       <div class="space-y-2 pt-1">
         <label class="flex cursor-pointer items-center gap-2 text-sm text-secondary">
           <input type="checkbox" bind:checked={settings.includeToday} class="accent-accent" />

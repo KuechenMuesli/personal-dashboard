@@ -9,6 +9,8 @@
     calculateOvertime,
     createDefaultSettings,
     detectCompTimeCandidates,
+    estimateTargetFinish,
+    formatClockTime,
     formatMinutes,
     localTodayIso,
     normalizeSettings,
@@ -17,6 +19,7 @@
     type HarvestRawTimeEntry,
     type HarvestSettings,
     type HarvestUserProfile,
+    type TargetFinishEstimate,
     type WeekSummary
   } from '$lib/harvestOvertime';
   import {
@@ -84,6 +87,11 @@
   let pixelWidth = $state(0);
   let activeView = $state<'overview' | 'weeks'>('overview');
   let expandedWeeks = $state<Record<string, boolean>>({});
+  let nowMinutes = $state(currentLocalMinutes());
+
+  function currentLocalMinutes(now: Date = new Date()): number {
+    return now.getHours() * 60 + now.getMinutes();
+  }
 
   // Reine Sperren fuer den Sync-Effekt -- nicht reaktiv, damit ein fehlgeschlagener
   // Abruf den Effekt nicht sofort wieder ausloest.
@@ -109,6 +117,19 @@
   const overtime = $derived.by(() => {
     if (!isConfigured && rawEntries.length === 0) return null;
     return calculateOvertime(rawEntries, settings, userProfile, companyProfile);
+  });
+
+  const targetFinish = $derived.by<TargetFinishEstimate | null>(() => {
+    if (!overtime) return null;
+    const todayIso = overtime.summary.todayIso;
+    const todayEntries = rawEntries.filter((e) => (e.spent_date || '').slice(0, 10) === todayIso);
+    return estimateTargetFinish({
+      todayEntries,
+      todayTargetMinutes: overtime.summary.todayTargetMinutes,
+      plannedBreakMinutes: settings.plannedBreakMinutes,
+      nowMinutes,
+      rules: settings.rules
+    });
   });
 
   const smartCompCandidate = $derived.by(() => {
@@ -175,6 +196,12 @@
       }
     }, REFRESH_MS);
 
+    // Minuten-Tick, damit eine laufende Pause ueber die geplante Pausenzeit hinaus
+    // das voraussichtliche Soll-Ende live weiterschiebt.
+    const clockTimer = setInterval(() => {
+      nowMinutes = currentLocalMinutes();
+    }, 30_000);
+
     const onExternalUpdate = () => {
       if (isConfigured && syncKey) refreshNow();
     };
@@ -182,6 +209,7 @@
 
     return () => {
       clearInterval(timer);
+      clearInterval(clockTimer);
       window.removeEventListener('harvest-entries-updated', onExternalUpdate);
     };
   });
@@ -418,6 +446,23 @@
       : i18n.t.w.harvest.unloggedSummaryMany.replace('{count}', String(count));
   }
 
+  function fmtFinishClock(minutes: number, withSuffix = false): string {
+    const base = formatClockTime(minutes, { hour12: i18n.hour12 });
+    const suffix = withSuffix && !i18n.hour12 ? i18n.t.w.harvest.clockSuffix : '';
+    return suffix ? `${base} ${suffix}` : base;
+  }
+
+  function fmtFinishTooltip(est: TargetFinishEstimate): string {
+    if (est.status === 'reached' || est.estimatedEndMinutes === null) {
+      return i18n.t.w.harvest.targetReached;
+    }
+    return i18n.t.w.harvest.estimatedEndTooltip
+      .replace('{time}', fmtFinishClock(est.estimatedEndMinutes, true))
+      .replace('{taken}', String(est.breakTakenMinutes))
+      .replace('{planned}', String(est.plannedBreakMinutes))
+      .replace('{remaining}', fmt(est.remainingWorkMinutes));
+  }
+
   function balanceTone(minutes: number): string {
     if (minutes > 0) return 'text-success';
     if (minutes < 0) return 'text-danger';
@@ -583,8 +628,18 @@
                 <span class="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-success" title={i18n.t.w.harvest.running}></span>
               {/if}
             </div>
-            <div class="ds-caption ds-numeric truncate text-[11px]">
-              {fmtEquivDays(s.equivalentDaysOff)}
+            <div class="flex items-center justify-between gap-2">
+              <span class="ds-caption ds-numeric truncate text-[11px]">
+                {fmtEquivDays(s.equivalentDaysOff)}
+              </span>
+              {#if targetFinish?.status === 'pending' && targetFinish.estimatedEndMinutes !== null && pixelWidth >= 230}
+                <span
+                  class="ds-numeric shrink-0 text-[10px] font-medium {targetFinish.breakExceededMinutes > 0 ? 'text-warning' : 'text-secondary'}"
+                  title={fmtFinishTooltip(targetFinish)}
+                >
+                  → {fmtFinishClock(targetFinish.estimatedEndMinutes)}
+                </span>
+              {/if}
             </div>
           </div>
         {:else}
@@ -668,6 +723,18 @@
               <span class="flex shrink-0 items-center gap-1.5">
                 <span class="ds-caption text-[10px]">{i18n.t.w.harvest.today}</span>
                 <span class="ds-numeric font-semibold text-primary">{fmt(s.todayActualMinutes)}</span>
+                {#if targetFinish?.status === 'pending' && targetFinish.estimatedEndMinutes !== null && pixelWidth >= 285}
+                  <span
+                    class="ds-numeric text-[10px] font-medium {targetFinish.breakExceededMinutes > 0 ? 'text-warning' : 'text-secondary'}"
+                    title={fmtFinishTooltip(targetFinish)}
+                  >
+                    → {fmtFinishClock(targetFinish.estimatedEndMinutes)}
+                  </span>
+                {:else if targetFinish?.status === 'reached' && pixelWidth >= 260}
+                  <span class="text-success" title={i18n.t.w.harvest.targetReached}>
+                    <Check size={11} strokeWidth={2.5} />
+                  </span>
+                {/if}
               </span>
             {/if}
           </div>
@@ -793,11 +860,30 @@
                       <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-success"></span>
                     {/if}
                   </span>
-                  <span class="ds-numeric truncate text-[11px] font-semibold text-primary">
-                    {s.todayTargetMinutes > 0
-                      ? fmtPair(s.todayActualMinutes, s.todayTargetMinutes)
-                      : fmt(s.todayActualMinutes)}
-                  </span>
+                  <div class="flex min-w-0 items-center gap-2 ds-numeric">
+                    <span
+                      class="truncate text-[11px] {targetFinish ? 'text-secondary' : 'font-semibold text-primary'}"
+                    >
+                      {s.todayTargetMinutes > 0
+                        ? fmtPair(s.todayActualMinutes, s.todayTargetMinutes)
+                        : fmt(s.todayActualMinutes)}
+                    </span>
+                    {#if targetFinish?.status === 'pending' && targetFinish.estimatedEndMinutes !== null && pixelWidth >= 230}
+                      <span
+                        class="shrink-0 font-semibold {targetFinish.breakExceededMinutes > 0 ? 'text-warning' : 'text-primary'}"
+                        title={fmtFinishTooltip(targetFinish)}
+                      >
+                        → {fmtFinishClock(targetFinish.estimatedEndMinutes, pixelWidth >= 310)}
+                      </span>
+                    {:else if targetFinish?.status === 'reached'}
+                      <span
+                        class="inline-flex shrink-0 items-center text-success"
+                        title={i18n.t.w.harvest.targetReached}
+                      >
+                        <Check size={12} strokeWidth={2.5} />
+                      </span>
+                    {/if}
+                  </div>
                 </div>
 
                 {#if !isRow4}

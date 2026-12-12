@@ -5,6 +5,8 @@ import {
 	createDefaultSettings,
 	detectCompTimeCandidates,
 	easterSunday,
+	estimateTargetFinish,
+	formatClockTime,
 	formatMinutes,
 	getPublicHolidays
 } from '../src/lib/harvestOvertime.ts';
@@ -228,6 +230,84 @@ test('Daily break calculation sums gaps between bookings and merges overlaps', (
 	const res3 = calculateDailyBreaks([{ id: 1, hours: 4 }]);
 	assert.equal(res3.hasTimestamps, false);
 	assert.equal(res3.breakMinutes, 0);
+});
+
+test('Target finish estimate includes planned break and shifts when break is exceeded', () => {
+	// 09:00-11:00 running (2h), target 8h, planned 30m -> 17:30 (even if poll is 5m old at 11:05)
+	const running = estimateTargetFinish({
+		todayEntries: [{ id: 1, started_time: '09:00', hours: 2, is_running: true }],
+		todayTargetMinutes: 480,
+		plannedBreakMinutes: 30,
+		nowMinutes: 11 * 60 + 5
+	});
+	assert.equal(running?.status, 'pending');
+	assert.equal(running?.estimatedEndMinutes, 17 * 60 + 30);
+	assert.equal(running?.breakExceededMinutes, 0);
+	assert.equal(formatClockTime(running?.estimatedEndMinutes ?? 0), '17:30');
+
+	// 09:00-12:00 (3h), 45m break, 12:45-13:00 running -> 15m over 30m planned -> 17:45
+	const exceeded = estimateTargetFinish({
+		todayEntries: [
+			{ id: 1, started_time: '09:00', ended_time: '12:00', hours: 3 },
+			{ id: 2, started_time: '12:45', hours: 0.25, is_running: true }
+		],
+		todayTargetMinutes: 480,
+		plannedBreakMinutes: 30,
+		nowMinutes: 13 * 60 + 5
+	});
+	assert.equal(exceeded?.status, 'pending');
+	assert.equal(exceeded?.breakTakenMinutes, 45);
+	assert.equal(exceeded?.breakExceededMinutes, 15);
+	assert.equal(exceeded?.estimatedEndMinutes, 17 * 60 + 45);
+
+	// Currently on break after 09:00-12:00: at 12:20 (20m break) still 17:30; at 12:45 (45m break) shifts to 17:45
+	const onShortBreak = estimateTargetFinish({
+		todayEntries: [{ id: 1, started_time: '09:00', ended_time: '12:00', hours: 3 }],
+		todayTargetMinutes: 480,
+		plannedBreakMinutes: 30,
+		nowMinutes: 12 * 60 + 20
+	});
+	assert.equal(onShortBreak?.estimatedEndMinutes, 17 * 60 + 30);
+	assert.equal(onShortBreak?.breakExceededMinutes, 0);
+
+	const onLongBreak = estimateTargetFinish({
+		todayEntries: [{ id: 1, started_time: '09:00', ended_time: '12:00', hours: 3 }],
+		todayTargetMinutes: 480,
+		plannedBreakMinutes: 30,
+		nowMinutes: 12 * 60 + 45
+	});
+	assert.equal(onLongBreak?.estimatedEndMinutes, 17 * 60 + 45);
+	assert.equal(onLongBreak?.breakExceededMinutes, 15);
+
+	// Target already reached
+	const reached = estimateTargetFinish({
+		todayEntries: [{ id: 1, started_time: '09:00', ended_time: '17:00', hours: 8 }],
+		todayTargetMinutes: 480,
+		plannedBreakMinutes: 30,
+		nowMinutes: 17 * 60
+	});
+	assert.equal(reached?.status, 'reached');
+	assert.equal(reached?.estimatedEndMinutes, null);
+
+	// No entries yet or weekend/holiday target 0 -> null
+	assert.equal(
+		estimateTargetFinish({
+			todayEntries: [],
+			todayTargetMinutes: 480,
+			plannedBreakMinutes: 30,
+			nowMinutes: 9 * 60
+		}),
+		null
+	);
+	assert.equal(
+		estimateTargetFinish({
+			todayEntries: [{ id: 1, started_time: '10:00', hours: 1, is_running: true }],
+			todayTargetMinutes: 0,
+			plannedBreakMinutes: 30,
+			nowMinutes: 11 * 60
+		}),
+		null
+	);
 });
 
 test('Proxy target allows api.harvestapp.com with credentials', () => {
